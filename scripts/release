@@ -66,6 +66,7 @@ echo "Releasing $new (current: $cur)"
 if [ $dry_run -eq 1 ]; then
     echo "[dry-run] would bump pyproject.toml: $cur -> $new"
     [ -f .claude-plugin/plugin.json ] && echo "[dry-run] would bump .claude-plugin/plugin.json: -> $new"
+    echo "[dry-run] would refresh uv.lock"
     echo "[dry-run] would commit 'release $tag', tag $tag, push main + $tag to origin"
     echo "OK: dry run passed. Re-run without --dry-run to actually release."
     exit 0
@@ -79,7 +80,10 @@ if [ -f .claude-plugin/plugin.json ]; then
     sed -i "s/\"version\": \".*\"/\"version\": \"$new\"/" .claude-plugin/plugin.json
 fi
 
-git add pyproject.toml .claude-plugin/plugin.json 2>/dev/null || git add pyproject.toml
+# Refresh the lock so it records the new plane-hdl version
+uv lock
+
+git add pyproject.toml .claude-plugin/plugin.json uv.lock 2>/dev/null || git add pyproject.toml uv.lock
 git commit -m "release $tag" >/dev/null
 git tag -a "$tag" -m "$tag"
 git push origin main

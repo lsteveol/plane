@@ -705,6 +705,18 @@ def _emit_switch(ctx: SwitchContext, indent: int) -> list[str]:
 # =============================================================================
 
 
+def _emit_reg_assign(reg, name, next_node, comment, indent, width=0) -> list[str]:
+    """Emit the non-blocking assignment for a Reg, guarded by its enable if it has one."""
+    lhs = f"{name:<{width}}"
+    if reg.en is None:
+        return [f"{indent}{lhs} <= {_emit_expr(next_node)};{comment}"]
+    return [
+        f"{indent}if ({_emit_expr(reg.en)}) begin",
+        f"{indent}  {lhs} <= {_emit_expr(next_node)};{comment}",
+        f"{indent}end",
+    ]
+
+
 def _emit_reg_block_single(reg, next_node, reg_names, reg_comments) -> list[str]:
     """Emit a single always_ff block for one Reg."""
     lines = []
@@ -724,7 +736,7 @@ def _emit_reg_block_single(reg, next_node, reg_names, reg_comments) -> list[str]
             lines.append(f"    if ({reset_cond}) begin")
             lines.append(f"      {name} <= {reg._emit_init_value()};{comment}")
             lines.append("    end else begin")
-            lines.append(f"      {name} <= {_emit_expr(next_node)};{comment}")
+            lines.extend(_emit_reg_assign(reg, name, next_node, comment, "      "))
             lines.append("    end")
             lines.append("  end")
         else:
@@ -732,12 +744,12 @@ def _emit_reg_block_single(reg, next_node, reg_names, reg_comments) -> list[str]
             lines.append(f"    if ({reset_cond}) begin")
             lines.append(f"      {name} <= {reg._emit_init_value()};{comment}")
             lines.append("    end else begin")
-            lines.append(f"      {name} <= {_emit_expr(next_node)};{comment}")
+            lines.extend(_emit_reg_assign(reg, name, next_node, comment, "      "))
             lines.append("    end")
             lines.append("  end")
     else:
         lines.append(f"  always_ff @(posedge {clk_name}) begin")
-        lines.append(f"    {name} <= {_emit_expr(next_node)};{comment}")
+        lines.extend(_emit_reg_assign(reg, name, next_node, comment, "    "))
         lines.append("  end")
 
     lines.append("")
@@ -795,7 +807,7 @@ def _emit_reg_blocks(mod: Module, graph, optimizable_regs=None) -> list[str]:
                         lines.append(f"      {reg_names[reg]:<{max_r}} <= {reg._emit_init_value()};{reg_comments[reg]}")
                     lines.append("    end else begin")
                     for reg, next_node in regs:
-                        lines.append(f"      {reg_names[reg]:<{max_r}} <= {_emit_expr(next_node)};{reg_comments[reg]}")
+                        lines.extend(_emit_reg_assign(reg, reg_names[reg], next_node, reg_comments[reg], "      ", max_r))
                     lines.append("    end")
                     lines.append("  end")
                 else:
@@ -806,14 +818,14 @@ def _emit_reg_blocks(mod: Module, graph, optimizable_regs=None) -> list[str]:
                         lines.append(f"      {reg_names[reg]:<{max_r}} <= {reg._emit_init_value()};{reg_comments[reg]}")
                     lines.append("    end else begin")
                     for reg, next_node in regs:
-                        lines.append(f"      {reg_names[reg]:<{max_r}} <= {_emit_expr(next_node)};{reg_comments[reg]}")
+                        lines.extend(_emit_reg_assign(reg, reg_names[reg], next_node, reg_comments[reg], "      ", max_r))
                     lines.append("    end")
                     lines.append("  end")
             else:
                 lines.append(f"  always_ff @(posedge {clk_name}) begin")
                 max_r = max(len(reg_names[reg]) for reg, _ in regs)
                 for reg, next_node in regs:
-                    lines.append(f"    {reg_names[reg]:<{max_r}} <= {_emit_expr(next_node)};{reg_comments[reg]}")
+                    lines.extend(_emit_reg_assign(reg, reg_names[reg], next_node, reg_comments[reg], "    ", max_r))
                 lines.append("  end")
 
             lines.append("")

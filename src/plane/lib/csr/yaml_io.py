@@ -161,7 +161,7 @@ def child_from_dict(data: dict, base_dir, _ancestors: set) -> SystemChild:
             raise ValueError(f"Cycle detected: {child_path}")
         obj = system_from_dict(
             load_yaml(child_path),
-            base_dir=base_dir,
+            base_dir=child_path.parent,
             _ancestors=_ancestors | {child_path},
         )
     else:

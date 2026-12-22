@@ -69,7 +69,7 @@ registers:
 system.to_yaml("soc.yaml")
 ```
 
-The YAML includes a `children` list with each child's kind, file path, name, offset, and address space. When loading, child files are resolved relative to the parent YAML's directory (or a specified `base_dir`).
+The YAML includes a `children` list with each child's kind, file path, name, offset, and address space. When loading, child files are resolved relative to the directory of the YAML file that lists them, so a nested system's children resolve next to the nested system's own file. A `base_dir` passed to `RegisterSystem.from_yaml` replaces that directory for the top-level file only.
 
 ## UVM RAL Generation
 

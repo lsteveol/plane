@@ -101,14 +101,14 @@ def test_system_file_roundtrip():
             name="clk_sys",
             children=[
                 b_clk.to_system_child(
-                    file="subsystems/clock/blocks/clk.yaml",
+                    file="blocks/clk.yaml",
                     name="clk0",
                     offset=0x0,
                     address_space=0x100,
                     description="Clock divider",
                 ),
                 b_rst.to_system_child(
-                    file="subsystems/clock/blocks/rst.yaml",
+                    file="blocks/rst.yaml",
                     name="rst0",
                     offset=0x100,
                     address_space=0x100,
@@ -393,6 +393,43 @@ children:
 
     loaded2 = RegisterSystem.from_yaml(str(p_sys), base_dir=str(third_dir))
     assert loaded2.children[0].obj.name == "blk2"
+
+
+def test_system_nested_children_resolve_next_to_nested_file(tmp_path):
+    # The top system and the nested system live in different directories, and
+    # the nested system lists its leaf by a path beside its own file.
+    nested_dir = tmp_path / "ip" / "regs"
+    top_dir = tmp_path / "soc" / "regs"
+    nested_dir.mkdir(parents=True)
+    top_dir.mkdir(parents=True)
+
+    blk = _make_block("cfg")
+    blk.to_yaml(str(nested_dir / "cfg_regs.yaml"))
+    nested = RegisterSystem(
+        name="ip",
+        children=[
+            blk.to_system_child(
+                file="cfg_regs.yaml", name="cfg", offset=0x2000, address_space=0x100
+            ),
+        ],
+    )
+    nested.to_yaml(str(nested_dir / "ip.yaml"))
+
+    top = RegisterSystem(
+        name="soc",
+        children=[
+            nested.to_system_child(
+                file="../../ip/regs/ip.yaml", name="ip0", offset=0x0, address_space=0x4000
+            ),
+        ],
+    )
+    top.to_yaml(str(top_dir / "soc.yaml"))
+
+    loaded = RegisterSystem.from_yaml(str(top_dir / "soc.yaml"))
+    leaf = loaded.children[0].obj.children[0]
+    assert leaf.name == "cfg"
+    assert leaf.offset == 0x2000
+    assert leaf.obj.name == "cfg"
 
 
 # ---------------------------------------------------------------------------

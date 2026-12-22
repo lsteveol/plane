@@ -8,6 +8,8 @@ Supports:
 - Module instantiation
 """
 
+from pathlib import Path
+
 from .base import Module, Parameter
 from .connect import Builder
 from .control import (
@@ -170,6 +172,7 @@ def emitVerilog(top: Module, filename: str = None) -> str:
 
     if filename:
         # Write main file without package (Option A)
+        Path(filename).parent.mkdir(parents=True, exist_ok=True)
         with open(filename, "w") as f:
             f.write("\n\n".join(output))
         # Write package file separately

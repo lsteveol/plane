@@ -25,6 +25,7 @@ def generate_uvm_ral(node, output_path: str | None = None) -> str:
     result = "\n".join(lines)
 
     if output_path:
+        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
         Path(output_path).write_text(result)
 
     return result

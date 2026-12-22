@@ -122,6 +122,7 @@ def block_from_dict(data: dict, base_dir=None) -> RegisterBlock:
 def dump_yaml(data: dict, path: Path | None = None) -> str:
     text = yaml.safe_dump(data, sort_keys=False, default_flow_style=False, width=4096)
     if path is not None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(text)
     return text
 

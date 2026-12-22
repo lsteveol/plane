@@ -13,6 +13,7 @@ def generate_c_header(node, output_dir=None, prefix_block_name=True):
     if isinstance(node, RegisterBlock):
         result = _gen_block_header(node, prefix_block_name)
         if output_dir is not None:
+            Path(output_dir).parent.mkdir(parents=True, exist_ok=True)
             Path(output_dir).write_text(result)
         return result
     elif isinstance(node, RegisterSystem):

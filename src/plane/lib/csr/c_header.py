@@ -13,6 +13,7 @@ def generate_c_header(node, output_dir=None, prefix_block_name=True):
     if isinstance(node, RegisterBlock):
         result = _gen_block_header(node, prefix_block_name)
         if output_dir is not None:
+            Path(output_dir).parent.mkdir(parents=True, exist_ok=True)
             Path(output_dir).write_text(result)
         return result
     elif isinstance(node, RegisterSystem):
@@ -72,6 +73,21 @@ def _gen_field_comment(fld):
         lines.append(f" * Description: {fld.description}")
     lines.append(f" * Access: {fld.access}")
     meta = _format_metadata(fld.metadata)
+    if meta:
+        lines.append(f" * Metadata: {meta}")
+    lines.append(" */")
+    return "\n".join(lines)
+
+
+def _gen_memory_comment(child):
+    """Generate multi-line comment for a memory child."""
+    lines = ["/*"]
+    lines.append(f" * {child.name}")
+    if child.description:
+        lines.append(f" * Description: {child.description}")
+    lines.append(f" * Access: {child.obj.access}")
+    lines.append(" * Offset is relative to this system; a local processor's addresses come from its linker script")
+    meta = _format_metadata(child.obj.metadata)
     if meta:
         lines.append(f" * Metadata: {meta}")
     lines.append(" */")
@@ -167,7 +183,7 @@ def _gen_system_header(system, prefix_block_name=True):
     seen_children = set()
     for child in system.children:
         child_name = child.obj.name
-        if child_name not in seen_children:
+        if child.kind != "memory" and child_name not in seen_children:
             seen_children.add(child_name)
             lines.append(f'#include "{child_name}.h"')
 
@@ -179,6 +195,17 @@ def _gen_system_header(system, prefix_block_name=True):
         lines.append(f"#define {system.name.upper()}_{child.name.upper()}_OFFSET    0x{child.offset:04X}")
 
     lines.append("")
+
+    for child in system.children:
+        if child.kind != "memory":
+            continue
+        prefix = f"{system.name.upper()}_{child.name.upper()}"
+        lines.append(_gen_memory_comment(child))
+        lines.append(f"#define {prefix}_SIZE     0x{child.obj.address_space:X}")
+        lines.append(f"#define {prefix}_DEPTH    {child.obj.depth}")
+        lines.append(f"#define {prefix}_WIDTH    {child.obj.width}")
+        lines.append("")
+
     lines.append(f"#endif /* {guard} */")
     lines.append("")
 

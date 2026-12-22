@@ -57,6 +57,11 @@ class Field:
         """UVM RAL access type. Defaults to `access` but can be overridden for custom field types."""
         return self.access
 
+    def hdl_signal(self, port_name: str) -> str:
+        """Name of the RTL signal holding the field, used for UVM backdoor access."""
+        # Flops that drive an output port are renamed to the port (utils.optimize_reg_to_port)
+        return port_name
+
     def create_port(self, port_name: str):
         raise NotImplementedError
 
@@ -223,6 +228,9 @@ class RCField(Field):
     def access(self) -> str:
         return "RC"
 
+    def hdl_signal(self, port_name):
+        return f"{port_name}_reg"
+
     def create_port(self, port_name):
         from plane import IO, Input, Reg, UInt
 
@@ -254,6 +262,9 @@ class RCWField(Field):
     @property
     def access(self) -> str:
         return "RCW"
+
+    def hdl_signal(self, port_name):
+        return f"{port_name}_reg"
 
     def create_port(self, port_name):
         from plane import IO, Input, Reg, UInt

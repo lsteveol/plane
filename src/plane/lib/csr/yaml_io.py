@@ -13,6 +13,7 @@ from .fields import (
     W1SField,
     WOField,
 )
+from .memory import Memory
 from .register import Register
 from .system import RegisterSystem, SystemChild
 
@@ -121,6 +122,7 @@ def block_from_dict(data: dict, base_dir=None) -> RegisterBlock:
 def dump_yaml(data: dict, path: Path | None = None) -> str:
     text = yaml.safe_dump(data, sort_keys=False, default_flow_style=False, width=4096)
     if path is not None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(text)
     return text
 
@@ -133,13 +135,43 @@ def load_yaml(path) -> dict:
     return load_yaml_text(Path(path).read_text())
 
 
+def memory_to_dict(child) -> dict:
+    mem = child.obj
+    return {
+        "kind": child.kind,
+        "name": child.name,
+        "offset": _HexInt(child.offset),
+        "address_space": _HexInt(child.address_space),
+        "depth": mem.depth,
+        "width": mem.width,
+        "access": mem.access,
+        "description": child.description,
+        "metadata": mem.metadata or {},
+    }
+
+
+def memory_from_dict(data: dict) -> SystemChild:
+    mem = Memory(
+        name=data["name"],
+        depth=data["depth"],
+        width=data.get("width", 32),
+        access=data.get("access", "RW"),
+        description=data.get("description", ""),
+        metadata=data.get("metadata", {}) or {},
+    )
+    mem._validate()
+    return mem.to_system_child(offset=data["offset"], address_space=data.get("address_space"))
+
+
 def child_to_dict(child) -> dict:
+    if child.kind == "memory":
+        return memory_to_dict(child)
     if child.file is None:
         raise ValueError(
             f"Cannot serialize child {child.name!r}: file is None. "
             "Save the child block/system to YAML and set the file path."
         )
-    return {
+    d = {
         "kind": child.kind,
         "file": child.file,
         "name": child.name,
@@ -147,10 +179,15 @@ def child_to_dict(child) -> dict:
         "address_space": _HexInt(child.address_space),
         "description": child.description,
     }
+    if child.hdl_path is not None:
+        d["hdl_path"] = child.hdl_path
+    return d
 
 
 def child_from_dict(data: dict, base_dir, _ancestors: set) -> SystemChild:
     kind = data["kind"]
+    if kind == "memory":
+        return memory_from_dict(data)
     file = data["file"]
     child_path = (Path(base_dir) / file).resolve()
 
@@ -175,6 +212,7 @@ def child_from_dict(data: dict, base_dir, _ancestors: set) -> SystemChild:
         offset=data["offset"],
         address_space=data["address_space"],
         description=data.get("description", ""),
+        hdl_path=data.get("hdl_path"),
     )
 
 

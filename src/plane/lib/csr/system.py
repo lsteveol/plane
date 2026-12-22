@@ -11,6 +11,7 @@ class SystemChild:
         address_space: int,
         obj,
         description: str = "",
+        hdl_path: str = None,
     ):
         self.kind = kind
         self.file = file
@@ -19,6 +20,7 @@ class SystemChild:
         self.address_space = address_space
         self.obj = obj
         self.description = description
+        self.hdl_path = hdl_path
 
 
 def _has_memory(node) -> bool:
@@ -53,8 +55,9 @@ class RegisterSystem:
             return 0
         return max(c.offset + c.address_space for c in self.children)
 
-    def to_system_child(self, file, name, offset, address_space, description=""):
+    def to_system_child(self, file, name, offset, address_space, description="", hdl_path=None):
         return SystemChild(
+            hdl_path=hdl_path,
             kind="system",
             file=file,
             obj=self,

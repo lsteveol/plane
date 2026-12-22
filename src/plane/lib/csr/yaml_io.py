@@ -170,7 +170,7 @@ def child_to_dict(child) -> dict:
             f"Cannot serialize child {child.name!r}: file is None. "
             "Save the child block/system to YAML and set the file path."
         )
-    return {
+    d = {
         "kind": child.kind,
         "file": child.file,
         "name": child.name,
@@ -178,6 +178,9 @@ def child_to_dict(child) -> dict:
         "address_space": _HexInt(child.address_space),
         "description": child.description,
     }
+    if child.hdl_path is not None:
+        d["hdl_path"] = child.hdl_path
+    return d
 
 
 def child_from_dict(data: dict, base_dir, _ancestors: set) -> SystemChild:
@@ -208,6 +211,7 @@ def child_from_dict(data: dict, base_dir, _ancestors: set) -> SystemChild:
         offset=data["offset"],
         address_space=data["address_space"],
         description=data.get("description", ""),
+        hdl_path=data.get("hdl_path"),
     )
 
 

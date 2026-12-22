@@ -80,10 +80,11 @@ class RegisterBlock:
 
         return generate_c_header(self, output_path, prefix_block_name)
 
-    def to_system_child(self, file, name, offset, address_space, description=""):
+    def to_system_child(self, file, name, offset, address_space, description="", hdl_path=None):
         from .system import SystemChild
 
         return SystemChild(
+            hdl_path=hdl_path,
             kind="block",
             file=file,
             obj=self,

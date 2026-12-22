@@ -105,9 +105,15 @@ def _gen_block_class(block) -> str:
     for reg in block.registers:
         class_name = f"{block.name}_{reg.name}"
         reg_decls.append(f"  rand {class_name} {reg.name};")
+        slices = []
+        for fld in reg.fields:
+            port_name = fld.name if block.bare_field_ports else f"{reg.name}_{fld.name}"
+            slices.append(
+                f'\n    {reg.name}.add_hdl_path_slice("{fld.hdl_signal(port_name)}", {fld.offset}, {fld.width});'
+            )
         reg_builds.append(f"""    {reg.name} = {class_name}::type_id::create("{reg.name}");
     {reg.name}.configure(this, null, "");
-    {reg.name}.build();
+    {reg.name}.build();{"".join(slices)}
     default_map.add_reg({reg.name}, 'h{reg.offset:X});""")
 
     return f"""class {block.name} extends uvm_reg_block;
@@ -142,9 +148,10 @@ def _gen_system_class(system) -> str:
             continue
 
         child_class = child.obj.name
+        hdl_path = child.name if child.hdl_path is None else child.hdl_path
         child_decls.append(f"  rand {child_class} {child.name};")
         child_builds.append(f"""    {child.name} = {child_class}::type_id::create("{child.name}");
-    {child.name}.configure(this, "{child.name}");
+    {child.name}.configure(this, "{hdl_path}");
     {child.name}.build();
     default_map.add_submap({child.name}.default_map, 'h{child.offset:X});""")
 

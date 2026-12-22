@@ -148,6 +148,10 @@ timer_block.to_system_child(file="timer.yaml", name="timer0", offset=0x1000, add
 timer_block.to_system_child(file="timer.yaml", name="timer1", offset=0x1100, address_space=0x100),
 ```
 
+## Backdoor access
+
+The RAL adds an `add_hdl_path_slice` per field (`<reg>_<field>`, `_reg` suffix for RC/RCW). Block and system children take an optional `hdl_path` (default: child `name`) giving the RTL instance path; the testbench calls `set_hdl_path_root()`. Memories have no backdoor path.
+
 ## Memories
 
 A system child can be a memory (SRAM, DDR, IMEM/DMEM): collateral only, no RTL.

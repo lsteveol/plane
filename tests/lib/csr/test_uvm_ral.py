@@ -85,10 +85,13 @@ class timer extends uvm_reg_block;
     ctrl = timer_ctrl::type_id::create("ctrl");
     ctrl.configure(this, null, "");
     ctrl.build();
+    ctrl.add_hdl_path_slice("ctrl_enable", 0, 1);
+    ctrl.add_hdl_path_slice("ctrl_mode", 4, 3);
     default_map.add_reg(ctrl, 'h0);
     status = timer_status::type_id::create("status");
     status.configure(this, null, "");
     status.build();
+    status.add_hdl_path_slice("status_done", 0, 1);
     default_map.add_reg(status, 'h4);
   endfunction
 

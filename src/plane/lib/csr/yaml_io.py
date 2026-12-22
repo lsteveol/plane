@@ -13,6 +13,7 @@ from .fields import (
     W1SField,
     WOField,
 )
+from .memory import Memory
 from .register import Register
 from .system import RegisterSystem, SystemChild
 
@@ -133,7 +134,37 @@ def load_yaml(path) -> dict:
     return load_yaml_text(Path(path).read_text())
 
 
+def memory_to_dict(child) -> dict:
+    mem = child.obj
+    return {
+        "kind": child.kind,
+        "name": child.name,
+        "offset": _HexInt(child.offset),
+        "address_space": _HexInt(child.address_space),
+        "depth": mem.depth,
+        "width": mem.width,
+        "access": mem.access,
+        "description": child.description,
+        "metadata": mem.metadata or {},
+    }
+
+
+def memory_from_dict(data: dict) -> SystemChild:
+    mem = Memory(
+        name=data["name"],
+        depth=data["depth"],
+        width=data.get("width", 32),
+        access=data.get("access", "RW"),
+        description=data.get("description", ""),
+        metadata=data.get("metadata", {}) or {},
+    )
+    mem._validate()
+    return mem.to_system_child(offset=data["offset"], address_space=data.get("address_space"))
+
+
 def child_to_dict(child) -> dict:
+    if child.kind == "memory":
+        return memory_to_dict(child)
     if child.file is None:
         raise ValueError(
             f"Cannot serialize child {child.name!r}: file is None. "
@@ -151,6 +182,8 @@ def child_to_dict(child) -> dict:
 
 def child_from_dict(data: dict, base_dir, _ancestors: set) -> SystemChild:
     kind = data["kind"]
+    if kind == "memory":
+        return memory_from_dict(data)
     file = data["file"]
     child_path = (Path(base_dir) / file).resolve()
 

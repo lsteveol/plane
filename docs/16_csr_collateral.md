@@ -71,6 +71,34 @@ system.to_yaml("soc.yaml")
 
 The YAML includes a `children` list with each child's kind, file path, name, offset, and address space. When loading, child files are resolved relative to the directory of the YAML file that lists them, so a nested system's children resolve next to the nested system's own file. A `base_dir` passed to `RegisterSystem.from_yaml` replaces that directory for the top-level file only.
 
+### Memories
+
+A system can also map memories (SRAM, a DDR bank, a processor's IMEM/DMEM). They are described for software and verification only; no RTL is generated.
+
+```yaml
+system: ucss
+children:
+  - {kind: block, file: ctrl.yaml, name: ctrl, offset: 0x0000, address_space: 0x1000}
+  - {kind: memory, name: imem, offset: 0x10000, depth: 16384, width: 32, access: RW}
+  - {kind: memory, name: dmem, offset: 0x20000, depth: 8192, width: 32, access: RW}
+```
+
+In Python, use `Memory(name="imem", depth=16384).to_system_child(offset=0x10000)`.
+
+`depth` is the number of words and `width` is in bits, so a memory occupies `depth * width / 8` bytes:
+
+| Memory | depth x width | Bytes | Range |
+|--------|---------------|-------|-------|
+| imem | 16384 x 32 | 65536 (64 KiB) | `0x10000`-`0x1FFFF` |
+| dmem | 8192 x 32 | 32768 (32 KiB) | `0x20000`-`0x27FFF` |
+
+- `width` must be 32, and every block in a system holding memories must be 32 bits wide or less.
+- `access` is `RW` (default) or `RO`.
+- `address_space` defaults to the memory's size.
+- The offset is relative to the system. A local processor that sees the memory elsewhere gets its addresses from its linker script.
+
+The RAL has a `uvm_mem` class named `<system>_<memory>`. A burst reaches your register adapter as `UVM_BURST_WRITE` or `UVM_BURST_READ`, so the adapter must not treat only `UVM_WRITE` as a write. The system's C header defines `<SYSTEM>_<MEMORY>_OFFSET`, `_SIZE` (bytes), `_DEPTH` and `_WIDTH`.
+
 ## UVM RAL Generation
 
 Generate UVM Register Abstraction Layer (RAL) models for testbench integration:
@@ -139,7 +167,7 @@ class timer extends uvm_reg_block;
   endfunction
 
   virtual function void build();
-    default_map = create_map("default_map", 0, 4, UVM_LITTLE_ENDIAN, 0);
+    default_map = create_map("default_map", 0, 4, UVM_LITTLE_ENDIAN, 1);
     ctrl = timer_ctrl::type_id::create("ctrl");
     ctrl.configure(this, null, "");
     ctrl.build();
@@ -164,7 +192,7 @@ class soc extends uvm_reg_block;
   rand timer timer1;
 
   virtual function void build();
-    default_map = create_map("default_map", 0, 4, UVM_LITTLE_ENDIAN, 0);
+    default_map = create_map("default_map", 0, 4, UVM_LITTLE_ENDIAN, 1);
     timer0 = timer::type_id::create("timer0");
     timer0.configure(this, "timer0");
     timer0.build();

@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from .block import RegisterBlock
+from .memory import Memory
 from .system import RegisterSystem
 
 
@@ -266,14 +267,18 @@ def _system_page_html(system, qualified_name: str, referenced_by: list, sidebar_
         address_rows = []
         for child in system.children:
             # Create link based on child kind
-            if child.kind == 'block':
-                link = f'{base_path}blocks/{child.obj.name}.html'
+            kind = child.kind
+            if child.kind == 'memory':
+                name = child.name
+                kind = f'memory ({child.obj.depth} x {child.obj.width}, {child.obj.access})'
+            elif child.kind == 'block':
+                name = f'<a href="{base_path}blocks/{child.obj.name}.html">{child.name}</a>'
             else:  # system
-                link = f'{base_path}systems/{child.obj.name}.html'
-            
+                name = f'<a href="{base_path}systems/{child.obj.name}.html">{child.name}</a>'
+
             address_rows.append(f'''        <tr>
-            <td><a href="{link}">{child.name}</a></td>
-            <td>{child.kind}</td>
+            <td>{name}</td>
+            <td>{kind}</td>
             <td>0x{child.offset:X} - 0x{child.offset + child.address_space - 1:X}</td>
             <td>{child.description}</td>
         </tr>''')
@@ -390,6 +395,8 @@ def _sidebar_html(root_system, base_path: str = "") -> str:
         elif isinstance(node, RegisterBlock):
             # Block node
             return f'{indent_str}<div><a href="{base_path}blocks/{node.name}.html">{instance_name}</a></div>'
+        elif isinstance(node, Memory):
+            return f'{indent_str}<div>{instance_name}</div>'
         return ''
     
     return build_tree(root_system, root_system.name, "")
@@ -416,7 +423,14 @@ def _search_index(root_system) -> list:
                 walk_system(child.obj, child_path)
             elif isinstance(child.obj, RegisterBlock):
                 walk_block(child.obj, child_path)
-    
+            elif isinstance(child.obj, Memory):
+                index.append({
+                    "path": child_path,
+                    "url": f"systems/{system.name}.html",
+                    "kind": "memory",
+                    "description": child.description,
+                })
+
     def walk_block(block, path):
         # Add block entry
         block_path = f"{path}.{block.name}" if path else block.name

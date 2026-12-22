@@ -45,6 +45,10 @@ def _collect_and_emit(node, emitted_blocks, emitted_systems, lines):
             _collect_and_emit(child.obj, emitted_blocks, emitted_systems, lines)
         if node.name not in emitted_systems:
             emitted_systems.add(node.name)
+            for child in node.children:
+                if child.kind == "memory":
+                    lines.append(_gen_memory_class(child, node.name))
+                    lines.append("")
             lines.append(_gen_system_class(node))
             lines.append("")
 
@@ -78,6 +82,20 @@ def _gen_register_class(reg, block_name: str, width: int) -> str:
 endclass"""
 
 
+def _gen_memory_class(child, system_name: str) -> str:
+    """Generate a uvm_mem class for a memory child."""
+    class_name = f"{system_name}_{child.name}"
+    mem = child.obj
+
+    return f"""class {class_name} extends uvm_mem;
+  function new(string name = "{class_name}");
+    super.new(name, {mem.depth}, {mem.width}, "{mem.access}", UVM_NO_COVERAGE);
+  endfunction
+
+  `uvm_object_utils({class_name})
+endclass"""
+
+
 def _gen_block_class(block) -> str:
     """Generate a uvm_reg_block class for a block."""
     n_bytes = block.width // 8
@@ -100,7 +118,7 @@ def _gen_block_class(block) -> str:
   endfunction
 
   virtual function void build();
-    default_map = create_map("default_map", 0, {n_bytes}, UVM_LITTLE_ENDIAN, 0);
+    default_map = create_map("default_map", 0, {n_bytes}, UVM_LITTLE_ENDIAN, 1);
 {chr(10).join(reg_builds)}
   endfunction
 
@@ -115,6 +133,14 @@ def _gen_system_class(system) -> str:
     child_decls = []
     child_builds = []
     for child in system.children:
+        if child.kind == "memory":
+            class_name = f"{system.name}_{child.name}"
+            child_decls.append(f"  {class_name} {child.name};")
+            child_builds.append(f"""    {child.name} = {class_name}::type_id::create("{child.name}");
+    {child.name}.configure(this, "");
+    default_map.add_mem({child.name}, 'h{child.offset:X}, "{child.obj.access}");""")
+            continue
+
         child_class = child.obj.name
         child_decls.append(f"  rand {child_class} {child.name};")
         child_builds.append(f"""    {child.name} = {child_class}::type_id::create("{child.name}");
@@ -130,7 +156,7 @@ def _gen_system_class(system) -> str:
   endfunction
 
   virtual function void build();
-    default_map = create_map("default_map", 0, {n_bytes}, UVM_LITTLE_ENDIAN, 0);
+    default_map = create_map("default_map", 0, {n_bytes}, UVM_LITTLE_ENDIAN, 1);
 {chr(10).join(child_builds)}
   endfunction
 

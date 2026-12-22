@@ -1,5 +1,5 @@
 class SystemChild:
-    """A child entry in a RegisterSystem — wraps a block or system with
+    """A child entry in a RegisterSystem — wraps a block, system or memory with
     parent-assigned relationship data (offset, name, allocated address_space)."""
 
     def __init__(
@@ -21,8 +21,18 @@ class SystemChild:
         self.description = description
 
 
+def _has_memory(node) -> bool:
+    return any(c.kind == "memory" or _has_memory(c.obj) for c in getattr(node, "children", []))
+
+
+def _max_block_width(node) -> int:
+    if hasattr(node, "registers"):
+        return node.width
+    return max((_max_block_width(c.obj) for c in getattr(node, "children", [])), default=0)
+
+
 class RegisterSystem:
-    """A collection of RegisterBlocks and/or other RegisterSystems.
+    """A collection of RegisterBlocks, memories and/or other RegisterSystems.
     Used to build collateral (UVM RAL, HTML docs) — not for HW generation."""
 
     def __init__(
@@ -71,6 +81,9 @@ class RegisterSystem:
                     f"< inherent {inherent:#x}"
                 )
 
+            if child.kind == "memory" and child.offset % (child.obj.width // 8 or 1):
+                errors.append(f"Memory {child.name} offset {child.offset:#x} is not word aligned")
+
             lo, hi = child.offset, child.offset + child.address_space
             for lo2, hi2, name2 in ranges:
                 if lo < hi2 and lo2 < hi:
@@ -79,6 +92,10 @@ class RegisterSystem:
                         f"{name2} [{lo2:#x}, {hi2:#x})"
                     )
             ranges.append((lo, hi, child.name))
+
+        # UVM strides memory words by the bus width of the map they sit in
+        if _has_memory(self) and _max_block_width(self) > 32:
+            errors.append("Memories cannot share a system with blocks wider than 32 bits")
 
         if validate_children:
             for child in self.children:

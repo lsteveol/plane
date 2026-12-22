@@ -81,7 +81,7 @@ class timer extends uvm_reg_block;
   endfunction
 
   virtual function void build();
-    default_map = create_map("default_map", 0, 4, UVM_LITTLE_ENDIAN, 0);
+    default_map = create_map("default_map", 0, 4, UVM_LITTLE_ENDIAN, 1);
     ctrl = timer_ctrl::type_id::create("ctrl");
     ctrl.configure(this, null, "");
     ctrl.build();
@@ -177,7 +177,7 @@ def test_empty_block():
   endfunction
 
   virtual function void build();
-    default_map = create_map("default_map", 0, 4, UVM_LITTLE_ENDIAN, 0);
+    default_map = create_map("default_map", 0, 4, UVM_LITTLE_ENDIAN, 1);
 
   endfunction
 

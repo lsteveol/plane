@@ -19,7 +19,7 @@ uv add plane-hdl
 from plane import *
 from plane.lib.csr import (
     RegisterBlock, Register, RegisterSystem, SystemChild,
-    Field, RWField, ROField, WOField, W1CField, W1SField,
+    Field, Memory, RWField, ROField, WOField, W1CField, W1SField,
     RCField, RCWField, default_adapter,
 )
 from plane.lib.amba.apb import APB3Bundle, APB4Bundle, apb3_adapter, apb4_adapter
@@ -147,6 +147,23 @@ Multi-instance (same block, distinct name/offset):
 timer_block.to_system_child(file="timer.yaml", name="timer0", offset=0x1000, address_space=0x100),
 timer_block.to_system_child(file="timer.yaml", name="timer1", offset=0x1100, address_space=0x100),
 ```
+
+## Memories
+
+A system child can be a memory (SRAM, DDR, IMEM/DMEM): collateral only, no RTL.
+
+```python
+Memory(name="imem", depth=16384).to_system_child(offset=0x10000)
+```
+
+```yaml
+- {kind: memory, name: imem, offset: 0x10000, depth: 16384, width: 32, access: RW}
+```
+
+- Size in bytes is `depth * width / 8`: 16384 x 32 is 64 KiB.
+- `width` must be 32; `access` is `RW` or `RO`.
+- Blocks in the same system tree must be 32 bits wide or less.
+- RAL: `uvm_mem` class `<system>_<memory>`; register adapters must handle `UVM_BURST_WRITE`.
 
 ## Collateral
 

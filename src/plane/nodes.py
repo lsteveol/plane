@@ -452,6 +452,7 @@ class Reg(Node):
         super().__init__(name, comment)
         self.typ = typ
         self.next = None
+        self.en = None
         self._optimize = optimize
 
         # Validate typ is a valid type
@@ -480,6 +481,10 @@ class Reg(Node):
 
         # Resolve reset (optional)
         self._rst = rst or self._module._implicit_reset
+
+    def set_enable(self, en):
+        """Load next only while en is high. Without it the reg loads next every cycle."""
+        self.en = en
 
     def _validate_type(self, typ):
         """Validate that typ is a valid register type."""

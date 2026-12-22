@@ -95,17 +95,12 @@ class RWField(Field):
         self._port @= self._reg
 
     def create_logic(self, write_en, write_data, byte_en_mask, bit_lo, read_en=None):
-        from plane import Mux, UInt, Wire
+        hi = bit_lo + self.width - 1
 
-        next_val = Wire(UInt(self.width), name=f"{self.name}_next")
+        mask = byte_en_mask[hi:bit_lo]
 
-        next_val @= Mux(
-            write_en,
-            write_data[bit_lo + self.width - 1 : bit_lo] & byte_en_mask[bit_lo + self.width - 1 : bit_lo],
-            self._reg,
-        )
-
-        self._reg @= next_val
+        self._reg.set_enable(write_en)
+        self._reg @= (self._reg & ~mask) | (write_data[hi:bit_lo] & mask)
         return self._reg
 
 
@@ -140,17 +135,14 @@ class WOField(Field):
         self._port @= self._reg
 
     def create_logic(self, write_en, write_data, byte_en_mask, bit_lo, read_en=None):
-        from plane import Literal, Mux, UInt, Wire
+        from plane import Literal
 
-        next_val = Wire(UInt(self.width), name=f"{self.name}_next")
+        hi = bit_lo + self.width - 1
 
-        next_val @= Mux(
-            write_en,
-            write_data[bit_lo + self.width - 1 : bit_lo] & byte_en_mask[bit_lo + self.width - 1 : bit_lo],
-            self._reg,
-        )
+        mask = byte_en_mask[hi:bit_lo]
 
-        self._reg @= next_val
+        self._reg.set_enable(write_en)
+        self._reg @= (self._reg & ~mask) | (write_data[hi:bit_lo] & mask)
         return Literal(0, self.width)
 
 

@@ -221,6 +221,42 @@ Generic macros included in every header:
 
 Comments from `description` and `metadata` attributes are included. Empty lines are omitted.
 
+## Customizing collateral generation
+
+The UVM RAL, HTML and C header generators are each built from a table of small functions,
+`GENERATORS`, in `plane.lib.csr.uvm_ral`, `.html` and `.c_header`. Assign a new function to a key
+to change that piece. Every other piece keeps its default, so nothing else needs copying. Without
+an override, the output is unchanged.
+
+```python
+from plane.lib.csr import uvm_ral
+
+default_field = uvm_ral.GENERATORS["field"]
+
+def my_field(fld):
+    decl, build = default_field(fld)
+    decl  = decl.replace("uvm_reg_field", "my_reg_field")
+    build = build.replace("uvm_reg_field", "my_reg_field")
+    build += f'\n    {fld.name}.access_type = "{fld.access}";'
+    return decl, build
+
+uvm_ral.GENERATORS["field"] = my_field
+block.to_uvm_ral("timer_ral.sv")   # every field is now a my_reg_field
+```
+
+An override takes the same arguments and returns the same type as the default it replaces. The
+table is process-wide, so set overrides once at start-up. `set_generator(kind, fn)` does the same
+assignment but raises `ValueError` for an unknown key, which catches typos.
+
+| Module | Keys | Notes |
+|--------|------|-------|
+| `uvm_ral` | `field`, `register`, `block`, `system`, `memory` | `field(fld)` returns `(declaration, build statements)` for one field. The others return the whole class as a string. The `hdl_path` slices are emitted by `block`. |
+| `html` | `bitfield`, `field_row`, `register`, `block_page`, `system_page`, `sidebar`, `search_index`, `index_page` | `field_row(field)` returns one `<tr>` of a register's field table. |
+| `c_header` | `block_comment`, `reg_comment`, `field_comment`, `memory_comment`, `field`, `field_macros`, `block`, `system` | `field(fld, prefix, reg_upper, max_define_len)` returns the field's comment and defines as a list of lines. `field_comment` replaces only the comment inside it. |
+
+For the exact arguments of any default, read its function in the module (`GENERATORS[kind]` shows
+which one).
+
 ## Block options
 
 - `unique_field_names=True` — enforce cross-block field name uniqueness

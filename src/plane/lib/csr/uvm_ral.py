@@ -37,9 +37,9 @@ def _collect_and_emit(node, emitted_blocks, emitted_systems, lines):
         if node.name not in emitted_blocks:
             emitted_blocks.add(node.name)
             for reg in node.registers:
-                lines.append(_gen_register_class(reg, node.name, node.width))
+                lines.append(GENERATORS["register"](reg, node.name, node.width))
                 lines.append("")
-            lines.append(_gen_block_class(node))
+            lines.append(GENERATORS["block"](node))
             lines.append("")
     elif isinstance(node, RegisterSystem):
         for child in node.children:
@@ -48,10 +48,21 @@ def _collect_and_emit(node, emitted_blocks, emitted_systems, lines):
             emitted_systems.add(node.name)
             for child in node.children:
                 if child.kind == "memory":
-                    lines.append(_gen_memory_class(child, node.name))
+                    lines.append(GENERATORS["memory"](child, node.name))
                     lines.append("")
-            lines.append(_gen_system_class(node))
+            lines.append(GENERATORS["system"](node))
             lines.append("")
+
+
+def _gen_field(fld) -> tuple[str, str]:
+    """Generate the declaration and build statements for one field of a uvm_reg class."""
+    access, volatile = _ACCESS_TO_UVM.get(fld.uvm_access, ("RW", 0))
+    reset_str = f"{fld.width}'h{fld.reset:X}" if fld.width > 1 else f"1'h{fld.reset:X}"
+
+    decl  = f"  rand uvm_reg_field {fld.name};"
+    build = f"""    {fld.name} = uvm_reg_field::type_id::create("{fld.name}");
+    {fld.name}.configure(this, {fld.width}, {fld.offset}, "{access}", {volatile}, {reset_str}, 1, 1, 0);"""
+    return decl, build
 
 
 def _gen_register_class(reg, block_name: str, width: int) -> str:
@@ -61,12 +72,9 @@ def _gen_register_class(reg, block_name: str, width: int) -> str:
     field_decls = []
     field_builds = []
     for fld in reg.fields:
-        access, volatile = _ACCESS_TO_UVM.get(fld.uvm_access, ("RW", 0))
-        reset_str = f"{fld.width}'h{fld.reset:X}" if fld.width > 1 else f"1'h{fld.reset:X}"
-
-        field_decls.append(f"  rand uvm_reg_field {fld.name};")
-        field_builds.append(f"""    {fld.name} = uvm_reg_field::type_id::create("{fld.name}");
-    {fld.name}.configure(this, {fld.width}, {fld.offset}, "{access}", {volatile}, {reset_str}, 1, 1, 0);""")
+        decl, build = GENERATORS["field"](fld)
+        field_decls.append(decl)
+        field_builds.append(build)
 
     return f"""class {class_name} extends uvm_reg;
 {chr(10).join(field_decls)}
@@ -181,3 +189,27 @@ def _get_max_n_bytes(node) -> int:
             return 4
         return max(_get_max_n_bytes(child.obj) for child in node.children)
     return 4
+
+
+# Each entry produces one piece of the RAL. Replace one with set_generator() to change that piece
+# (for example to extend a different base class); the rest of the generation is unchanged.
+# The table is process-wide.
+GENERATORS = {
+    "field":    _gen_field,
+    "register": _gen_register_class,
+    "block":    _gen_block_class,
+    "system":   _gen_system_class,
+    "memory":   _gen_memory_class,
+}
+
+
+def set_generator(kind: str, fn) -> None:
+    """Replace the generator for `kind`, one of the GENERATORS keys, with `fn`.
+
+    `fn` takes the same arguments as the default it replaces and returns the same type:
+    field(fld) -> (decl, build), register(reg, block_name, width), block(block),
+    system(system), memory(child, system_name), the last four returning a string.
+    """
+    if kind not in GENERATORS:
+        raise ValueError(f"unknown RAL generator {kind!r}, expected one of {sorted(GENERATORS)}")
+    GENERATORS[kind] = fn

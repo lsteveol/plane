@@ -11,7 +11,7 @@ def generate_c_header(node, output_dir=None, prefix_block_name=True):
     For a RegisterSystem: writes one .h file per unique block + one per system to output_dir (directory).
     """
     if isinstance(node, RegisterBlock):
-        result = _gen_block_header(node, prefix_block_name)
+        result = GENERATORS["block"](node, prefix_block_name)
         if output_dir is not None:
             Path(output_dir).parent.mkdir(parents=True, exist_ok=True)
             Path(output_dir).write_text(result)
@@ -120,6 +120,26 @@ def _gen_field_macros_block():
 #endif"""
 
 
+def _gen_field_defines(fld, prefix, reg_upper, max_define_len):
+    """Generate the comment and defines for one field, as a list of lines."""
+    byte_offset = fld.offset // 8
+    mask = (1 << fld.width) - 1
+
+    offset_define = f"{prefix}{reg_upper}_{fld.name.upper()}_OFFSET"
+    width_define = f"{prefix}{reg_upper}_{fld.name.upper()}_WIDTH"
+    mask_define = f"{prefix}{reg_upper}_{fld.name.upper()}_MASK"
+    byte_offset_define = f"{prefix}{reg_upper}_{fld.name.upper()}_BYTE_OFFSET"
+
+    return [
+        GENERATORS["field_comment"](fld),
+        f"#define {offset_define.ljust(max_define_len)} {fld.offset}",
+        f"#define {width_define.ljust(max_define_len)} {fld.width}",
+        f"#define {mask_define.ljust(max_define_len)} 0x{mask:X}",
+        f"#define {byte_offset_define.ljust(max_define_len)} {byte_offset}",
+        "",
+    ]
+
+
 def _gen_block_header(block, prefix_block_name=True):
     """Generate C header string for a RegisterBlock."""
     guard = f"{block.name.upper()}_H"
@@ -129,12 +149,12 @@ def _gen_block_header(block, prefix_block_name=True):
     lines.append(f"#ifndef {guard}")
     lines.append(f"#define {guard}")
     lines.append("")
-    lines.append(_gen_block_comment(block))
+    lines.append(GENERATORS["block_comment"](block))
     lines.append("")
 
     for reg in block.registers:
         reg_upper = reg.name.upper()
-        lines.append(_gen_reg_comment(reg))
+        lines.append(GENERATORS["reg_comment"](reg))
         lines.append(f"#define {prefix}{reg_upper}_ADDR          0x{reg.offset:04X}")
 
         reset_val = sum(f.reset << f.offset for f in reg.fields)
@@ -146,22 +166,9 @@ def _gen_block_header(block, prefix_block_name=True):
             max_define_len = len(f"{prefix}{reg_upper}_{'X' * max_field_name_len}_BYTE_OFFSET")
 
             for fld in reg.fields:
-                byte_offset = fld.offset // 8
-                mask = (1 << fld.width) - 1
+                lines.extend(GENERATORS["field"](fld, prefix, reg_upper, max_define_len))
 
-                offset_define = f"{prefix}{reg_upper}_{fld.name.upper()}_OFFSET"
-                width_define = f"{prefix}{reg_upper}_{fld.name.upper()}_WIDTH"
-                mask_define = f"{prefix}{reg_upper}_{fld.name.upper()}_MASK"
-                byte_offset_define = f"{prefix}{reg_upper}_{fld.name.upper()}_BYTE_OFFSET"
-
-                lines.append(_gen_field_comment(fld))
-                lines.append(f"#define {offset_define.ljust(max_define_len)} {fld.offset}")
-                lines.append(f"#define {width_define.ljust(max_define_len)} {fld.width}")
-                lines.append(f"#define {mask_define.ljust(max_define_len)} 0x{mask:X}")
-                lines.append(f"#define {byte_offset_define.ljust(max_define_len)} {byte_offset}")
-                lines.append("")
-
-    lines.append(_gen_field_macros_block())
+    lines.append(GENERATORS["field_macros"]())
     lines.append("")
     lines.append(f"#endif /* {guard} */")
     lines.append("")
@@ -177,7 +184,7 @@ def _gen_system_header(system, prefix_block_name=True):
     lines.append(f"#ifndef {guard}")
     lines.append(f"#define {guard}")
     lines.append("")
-    lines.append(_gen_block_comment(system))
+    lines.append(GENERATORS["block_comment"](system))
     lines.append("")
 
     seen_children = set()
@@ -200,7 +207,7 @@ def _gen_system_header(system, prefix_block_name=True):
         if child.kind != "memory":
             continue
         prefix = f"{system.name.upper()}_{child.name.upper()}"
-        lines.append(_gen_memory_comment(child))
+        lines.append(GENERATORS["memory_comment"](child))
         lines.append(f"#define {prefix}_SIZE     0x{child.obj.address_space:X}")
         lines.append(f"#define {prefix}_DEPTH    {child.obj.depth}")
         lines.append(f"#define {prefix}_WIDTH    {child.obj.width}")
@@ -218,12 +225,36 @@ def _collect_and_emit_system(system, output_dir, emitted_blocks, emitted_systems
         if isinstance(child.obj, RegisterBlock):
             if child.obj.name not in emitted_blocks:
                 emitted_blocks.add(child.obj.name)
-                header_content = _gen_block_header(child.obj, prefix_block_name)
+                header_content = GENERATORS["block"](child.obj, prefix_block_name)
                 (output_dir / f"{child.obj.name}.h").write_text(header_content)
         elif isinstance(child.obj, RegisterSystem):
             _collect_and_emit_system(child.obj, output_dir, emitted_blocks, emitted_systems, prefix_block_name)
 
     if system.name not in emitted_systems:
         emitted_systems.add(system.name)
-        header_content = _gen_system_header(system, prefix_block_name)
+        header_content = GENERATORS["system"](system, prefix_block_name)
         (output_dir / f"{system.name}.h").write_text(header_content)
+
+
+# Each entry produces one piece of the header. Replace one with set_generator() to change that
+# piece; the rest of the generation is unchanged. The table is process-wide.
+GENERATORS = {
+    "block_comment":  _gen_block_comment,
+    "reg_comment":    _gen_reg_comment,
+    "field_comment":  _gen_field_comment,
+    "memory_comment": _gen_memory_comment,
+    "field":          _gen_field_defines,
+    "field_macros":   _gen_field_macros_block,
+    "block":          _gen_block_header,
+    "system":         _gen_system_header,
+}
+
+
+def set_generator(kind: str, fn) -> None:
+    """Replace the generator for `kind`, one of the GENERATORS keys, with `fn`.
+
+    `fn` takes the same arguments as the default it replaces and returns the same type.
+    """
+    if kind not in GENERATORS:
+        raise ValueError(f"unknown C header generator {kind!r}, expected one of {sorted(GENERATORS)}")
+    GENERATORS[kind] = fn

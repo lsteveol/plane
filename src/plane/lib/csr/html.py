@@ -87,6 +87,17 @@ def _field_table_html(reg) -> str:
     return html
 
 
+def _field_row_html(field) -> str:
+    """Generate one <tr> of a register section's field table."""
+    return f'''        <tr>
+            <td>{field.name}</td>
+            <td>{field.offset}:{field.offset + field.width - 1}</td>
+            <td>{field.access}</td>
+            <td>{field.reset}</td>
+            <td>{field.description}</td>
+        </tr>'''
+
+
 def _register_section_html(reg, block_width: int) -> str:
     """Generate HTML for a register section with bitfield diagram."""
     
@@ -94,19 +105,11 @@ def _register_section_html(reg, block_width: int) -> str:
     description = f'\n    <p>{reg.description}</p>' if reg.description else ''
     
     # Build bitfield diagram
-    bitfield_data = _wavedrom_bitfield(reg, block_width)
+    bitfield_data = GENERATORS["bitfield"](reg, block_width)
     bitfield_json = json.dumps(bitfield_data, indent=2)
     
     # Build field table rows
-    field_rows = []
-    for field in reg.fields:
-        field_rows.append(f'''        <tr>
-            <td>{field.name}</td>
-            <td>{field.offset}:{field.offset + field.width - 1}</td>
-            <td>{field.access}</td>
-            <td>{field.reset}</td>
-            <td>{field.description}</td>
-        </tr>''')
+    field_rows = [GENERATORS["field_row"](field) for field in reg.fields]
     
     html = f'''<div class="register-section">
     <h3>{reg.name}</h3>{description}
@@ -141,7 +144,7 @@ def _block_page_html(block, qualified_name: str, referenced_by: list, sidebar_ht
     register_sections = []
     if block.registers:
         for reg in block.registers:
-            register_sections.append(_register_section_html(reg, block.width))
+            register_sections.append(GENERATORS["register"](reg, block.width))
     else:
         register_sections.append('<p>No registers defined.</p>')
     
@@ -562,8 +565,8 @@ def generate_html(node, output_dir):
         referenced_by_map[node.name] = [node.name]
     
     # Generate sidebars with correct relative paths for different page locations
-    sidebar_root = _sidebar_html(node, base_path="") if isinstance(node, RegisterSystem) else ""
-    sidebar_subdir = _sidebar_html(node, base_path="../") if isinstance(node, RegisterSystem) else ""
+    sidebar_root = GENERATORS["sidebar"](node, base_path="") if isinstance(node, RegisterSystem) else ""
+    sidebar_subdir = GENERATORS["sidebar"](node, base_path="../") if isinstance(node, RegisterSystem) else ""
     
     # Generate pages
     def generate_system(system):
@@ -572,7 +575,7 @@ def generate_html(node, output_dir):
         referenced_by = referenced_by_map.get(system_name, [])
         
         # Generate system page (in systems/ subdir)
-        page_html = _system_page_html(system, qualified_name, referenced_by, sidebar_subdir, "../")
+        page_html = GENERATORS["system_page"](system, qualified_name, referenced_by, sidebar_subdir, "../")
         (output_dir / "systems" / f"{system_name}.html").write_text(page_html)
         
         # Generate child pages
@@ -588,16 +591,16 @@ def generate_html(node, output_dir):
         referenced_by = referenced_by_map.get(block_name, [])
         
         # Generate block page (in blocks/ subdir)
-        page_html = _block_page_html(block, qualified_name, referenced_by, sidebar_subdir)
+        page_html = GENERATORS["block_page"](block, qualified_name, referenced_by, sidebar_subdir)
         (output_dir / "blocks" / f"{block_name}.html").write_text(page_html)
     
     if isinstance(node, RegisterSystem):
         # Generate index page (in root)
-        index_html = _index_page_html(node, sidebar_root)
+        index_html = GENERATORS["index_page"](node, sidebar_root)
         (output_dir / "index.html").write_text(index_html)
         
         # Generate search index
-        search_index = _search_index(node)
+        search_index = GENERATORS["search_index"](node)
         (output_dir / "_static" / "search.json").write_text(json.dumps(search_index, indent=2))
         
         # Generate all pages
@@ -605,3 +608,27 @@ def generate_html(node, output_dir):
     elif isinstance(node, RegisterBlock):
         # Single block - just generate block page
         generate_block(node)
+
+
+# Each entry produces one piece of the HTML. Replace one with set_generator() to change that
+# piece; the rest of the generation is unchanged. The table is process-wide.
+GENERATORS = {
+    "bitfield":     _wavedrom_bitfield,
+    "field_row":    _field_row_html,
+    "register":     _register_section_html,
+    "block_page":   _block_page_html,
+    "system_page":  _system_page_html,
+    "sidebar":      _sidebar_html,
+    "search_index": _search_index,
+    "index_page":   _index_page_html,
+}
+
+
+def set_generator(kind: str, fn) -> None:
+    """Replace the generator for `kind`, one of the GENERATORS keys, with `fn`.
+
+    `fn` takes the same arguments as the default it replaces and returns the same type.
+    """
+    if kind not in GENERATORS:
+        raise ValueError(f"unknown HTML generator {kind!r}, expected one of {sorted(GENERATORS)}")
+    GENERATORS[kind] = fn
